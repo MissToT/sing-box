@@ -108,9 +108,9 @@ func TestProviderLocalReloadIfChangedUpdatesModTimeWithoutReparse(t *testing.T) 
 	if err := localProvider.StartContext(ctx, nil); err != nil {
 		t.Fatalf("StartContext: %v", err)
 	}
-	beforeNode, ok := localProvider.Outbound("sub/node-a")
+	beforeNode, ok := localProvider.Outbound("[sub] node-a")
 	if !ok {
-		t.Fatal("expected sub/node-a to be registered")
+		t.Fatal("expected [sub] node-a to be registered")
 	}
 	if !localProvider.UpdatedAt().Equal(t1) {
 		t.Fatalf("initial UpdatedAt = %v, want %v", localProvider.UpdatedAt(), t1)
@@ -132,7 +132,7 @@ func TestProviderLocalReloadIfChangedUpdatesModTimeWithoutReparse(t *testing.T) 
 	if !localProvider.UpdatedAt().Equal(t2) {
 		t.Fatalf("UpdatedAt after same-content replace = %v, want %v", localProvider.UpdatedAt(), t2)
 	}
-	afterNode, ok := localProvider.Outbound("sub/node-a")
+	afterNode, ok := localProvider.Outbound("[sub] node-a")
 	if !ok || afterNode != beforeNode {
 		t.Fatal("expected same-content ReloadFileIfChanged to keep existing outbound instance")
 	}
@@ -161,10 +161,10 @@ func TestNewProviderInlineFailureCleansUpRegisteredNodes(t *testing.T) {
 	}); err == nil {
 		t.Fatal("expected duplicate inline provider creation to fail")
 	}
-	if _, found := outMgr.Outbound("p/a"); !found {
-		t.Fatal("expected existing p/a to remain registered")
+	if _, found := outMgr.Outbound("[p] a"); !found {
+		t.Fatal("expected existing [p] a to remain registered")
 	}
-	if _, found := outMgr.Outbound("p/b"); found {
-		t.Fatal("expected failed inline provider node p/b to be cleaned up")
+	if _, found := outMgr.Outbound("[p] b"); found {
+		t.Fatal("expected failed inline provider node [p] b to be cleaned up")
 	}
 }
