@@ -15,8 +15,8 @@ import (
 )
 
 func TestProviderGroupConcurrentUpdates(t *testing.T) {
-	firstOutbound := &preMatchTestOutbound{tag: "first/outbound"}
-	secondOutbound := &preMatchTestOutbound{tag: "second/outbound"}
+	firstOutbound := &preMatchTestOutbound{tag: "[first] outbound"}
+	secondOutbound := &preMatchTestOutbound{tag: "[second] outbound"}
 	providers := map[string]adapter.Provider{
 		"first": &providerUpdateTestProvider{
 			tag:       "first",
