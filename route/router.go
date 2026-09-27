@@ -173,7 +173,7 @@ func (r *Router) isDeferredProviderOutbound(tag string) bool {
 	for _, provider := range r.provider.Providers() {
 		switch provider.Type() {
 		case C.ProviderTypeLocal, C.ProviderTypeRemote:
-			prefix := provider.Tag() + "/"
+			prefix := "[" + provider.Tag() + "] "
 			if strings.HasPrefix(tag, prefix) && len(tag) > len(prefix) {
 				return true
 			}

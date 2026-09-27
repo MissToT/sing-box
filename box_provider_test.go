@@ -47,9 +47,9 @@ func TestInlineProviderInitialMembers(t *testing.T) {
 			manager := service.FromContext[adapter.OutboundManager](ctx)
 			selected, found := manager.Outbound("select")
 			require.True(t, found)
-			require.Equal(t, []string{"p/node"}, selected.(adapter.OutboundGroup).All())
+			require.Equal(t, []string{"[p] node"}, selected.(adapter.OutboundGroup).All())
 			if groupType == "selector" {
-				require.Equal(t, "p/node", selected.(adapter.OutboundGroup).Selected("tcp").Tag())
+				require.Equal(t, "[p] node", selected.(adapter.OutboundGroup).Selected("tcp").Tag())
 			}
 			require.NoError(t, instance.Close())
 		})
@@ -64,9 +64,9 @@ func TestSelectorDefaultFromProviderColdStart(t *testing.T) {
 		expected  string
 		err       string
 	}{
-		{name: "provider only", outbounds: `[]`, defaultTo: "p/second", expected: "p/second"},
-		{name: "mixed", outbounds: `["bootstrap"]`, defaultTo: "p/second", expected: "p/second"},
-		{name: "missing", outbounds: `["bootstrap"]`, defaultTo: "p/missing", expected: "bootstrap"},
+		{name: "provider only", outbounds: `[]`, defaultTo: "[p] second", expected: "[p] second"},
+		{name: "mixed", outbounds: `["bootstrap"]`, defaultTo: "[p] second", expected: "[p] second"},
+		{name: "missing", outbounds: `["bootstrap"]`, defaultTo: "[p] missing", expected: "bootstrap"},
 		{name: "bare tag", outbounds: `["bootstrap"]`, defaultTo: "second", err: "default outbound not found: second"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -107,7 +107,7 @@ func TestSelectorInlineDefaultForFirstProviderDownload(t *testing.T) {
 	defer server.Close()
 	// The remote provider downloads before the inline provider's first callback.
 	// Only the choice of default changes whether its HTTP request can reach the server.
-	for _, defaultTag := range []string{"seed/allow", "seed/deny"} {
+	for _, defaultTag := range []string{"[seed] allow", "[seed] deny"} {
 		t.Run(defaultTag, func(t *testing.T) {
 			ctx := include.Context(t.Context())
 			options, err := json.UnmarshalExtendedContext[option.Options](ctx, []byte(fmt.Sprintf(`{
@@ -123,12 +123,12 @@ func TestSelectorInlineDefaultForFirstProviderDownload(t *testing.T) {
 			require.NoError(t, err)
 			defer instance.Close()
 			err = instance.PreStart()
-			if defaultTag == "seed/deny" {
+			if defaultTag == "[seed] deny" {
 				require.ErrorIs(t, err, syscall.EPERM)
 				return
 			}
 			require.NoError(t, err)
-			_, found := service.FromContext[adapter.OutboundManager](ctx).Outbound("remote/node")
+			_, found := service.FromContext[adapter.OutboundManager](ctx).Outbound("[remote] node")
 			require.True(t, found)
 		})
 	}
@@ -149,7 +149,7 @@ func TestSelectorProviderSelectionFinalizedInPreStart(t *testing.T) {
 	ctx := include.Context(t.Context())
 	options, err := json.UnmarshalExtendedContext[option.Options](ctx, []byte(fmt.Sprintf(`{
  "log":{"disabled":true},
- "outbounds":[{"type":"selector","tag":"select","providers":["p"],"default":"p/second"}],
+ "outbounds":[{"type":"selector","tag":"select","providers":["p"],"default":"[p] second"}],
  "providers":[{"type":"local","tag":"p","path":%q}]
  }`, path)))
 	require.NoError(t, err)
@@ -166,13 +166,13 @@ func TestSelectorProviderSelectionFinalizedInPreStart(t *testing.T) {
 		outbound, found := manager.Outbound(tag)
 		require.True(t, found)
 		group := outbound.(adapter.OutboundGroup)
-		require.Equal(t, "p/first", group.Selected("tcp").Tag())
+		require.Equal(t, "[p] first", group.Selected("tcp").Tag())
 		groups = append(groups, group)
 	}
 	require.NoError(t, os.WriteFile(path, content("first", "second"), 0o600))
 	for _, group := range groups {
-		require.Eventually(t, func() bool { return slices.Contains(group.All(), "p/second") }, 3*time.Second, 10*time.Millisecond)
-		require.Equal(t, "p/first", group.Selected("tcp").Tag())
+		require.Eventually(t, func() bool { return slices.Contains(group.All(), "[p] second") }, 3*time.Second, 10*time.Millisecond)
+		require.Equal(t, "[p] first", group.Selected("tcp").Tag())
 	}
 	require.NoError(t, instance.Close())
 }
@@ -196,14 +196,14 @@ func TestLocalProviderUpdatesWithoutReplacingBoxComponents(t *testing.T) {
 	require.NoError(t, instance.Start())
 	manager := service.FromContext[adapter.OutboundManager](ctx)
 	group, _ := manager.Outbound("select")
-	stable, _ := manager.Outbound("p/stable")
-	previous, _ := manager.Outbound("p/changed")
-	require.Equal(t, []string{"p/stable", "p/changed"}, group.(adapter.OutboundGroup).All())
+	stable, _ := manager.Outbound("[p] stable")
+	previous, _ := manager.Outbound("[p] changed")
+	require.Equal(t, []string{"[p] stable", "[p] changed"}, group.(adapter.OutboundGroup).All())
 	for _, port := range []int{11, 12, 13} {
 		require.NoError(t, os.WriteFile(path, content(port), 0600))
-		require.Eventually(t, func() bool { current, ok := manager.Outbound("p/changed"); return ok && current != previous }, 3*time.Second, 10*time.Millisecond)
-		previous, _ = manager.Outbound("p/changed")
-		same, _ := manager.Outbound("p/stable")
+		require.Eventually(t, func() bool { current, ok := manager.Outbound("[p] changed"); return ok && current != previous }, 3*time.Second, 10*time.Millisecond)
+		previous, _ = manager.Outbound("[p] changed")
+		same, _ := manager.Outbound("[p] stable")
 		require.Same(t, stable, same)
 		sameGroup, _ := manager.Outbound("select")
 		require.Same(t, group, sameGroup)
@@ -255,7 +255,7 @@ func TestGroupProviderFirstDownload(t *testing.T) {
 				}
 				require.NoError(t, err)
 				require.Equal(t, int32(1), subscriptionRequests.Load())
-				_, found := service.FromContext[adapter.OutboundManager](ctx).Outbound("remote/node")
+				_, found := service.FromContext[adapter.OutboundManager](ctx).Outbound("[remote] node")
 				require.True(t, found)
 			})
 		}
@@ -271,12 +271,12 @@ func TestGroupProviderMembersAfterPreStart(t *testing.T) {
 		}{
 			{
 				name:     "provider only",
-				expected: []string{"seed/member"},
+				expected: []string{"[seed] member"},
 			},
 			{
 				name:        "mixed",
-				extraFields: `,"outbounds":["bootstrap"],"include":"/member$"`,
-				expected:    []string{"bootstrap", "seed/member"},
+				extraFields: `,"outbounds":["bootstrap"],"include":"\\] member$"`,
+				expected:    []string{"bootstrap", "[seed] member"},
 			},
 		} {
 			t.Run(groupType+"/"+testCase.name, func(t *testing.T) {
@@ -489,7 +489,7 @@ func TestGroupProviderSelfMember(t *testing.T) {
 			var initialMembers []string
 			var initialSelected string
 			callback := earlier.RegisterCallback(func(string) error {
-				inner, ok := manager.Outbound("seed/inner")
+				inner, ok := manager.Outbound("[seed] inner")
 				require.True(t, ok)
 				group := inner.(adapter.OutboundGroup)
 				initialMembers = group.All()
@@ -501,17 +501,17 @@ func TestGroupProviderSelfMember(t *testing.T) {
 			defer earlier.UnregisterCallback(callback)
 
 			require.NoError(t, instance.PreStart())
-			require.Equal(t, []string{"seed/member"}, initialMembers)
+			require.Equal(t, []string{"[seed] member"}, initialMembers)
 			if groupType != "loadbalance" {
-				require.Equal(t, "seed/member", initialSelected)
+				require.Equal(t, "[seed] member", initialSelected)
 			}
 
-			inner, found := manager.Outbound("seed/inner")
+			inner, found := manager.Outbound("[seed] inner")
 			require.True(t, found)
 			group := inner.(adapter.OutboundGroup)
-			require.Equal(t, []string{"seed/member"}, group.All())
+			require.Equal(t, []string{"[seed] member"}, group.All())
 			if groupType != "loadbalance" {
-				require.Equal(t, "seed/member", group.Selected("tcp").Tag())
+				require.Equal(t, "[seed] member", group.Selected("tcp").Tag())
 			}
 		})
 	}
@@ -660,9 +660,9 @@ func TestProviderRouteValidationTiming(t *testing.T) {
  "log":{"disabled":true},
  "outbounds":[{"type":"direct","tag":"d"}],
  "providers":[{"type":"inline","tag":"in","outbounds":[{"type":"socks","tag":"real","server":"127.0.0.1","server_port":9}]}],
- "route":{"rules":[{"outbound":"in/missing"}]}
+ "route":{"rules":[{"outbound":"[in] missing"}]}
  }`,
-				errStr: "outbound not found: in/missing",
+				errStr: "outbound not found: [in] missing",
 			},
 			{
 				name:   "missing resolve DNS server",
@@ -686,7 +686,7 @@ func TestProviderRouteValidationTiming(t *testing.T) {
  "log":{"disabled":true},
  "outbounds":[{"type":"direct","tag":"d"}],
  "providers":[{"type":"inline","tag":"in","outbounds":[{"type":"socks","tag":"real","server":"127.0.0.1","server_port":9}]}],
- "route":{"rules":[{"outbound":"in/real"}]}
+ "route":{"rules":[{"outbound":"[in] real"}]}
  }`))
 		require.NoError(t, err)
 		instance, err := box.New(box.Options{Context: ctx, Options: options})
@@ -704,8 +704,8 @@ func TestProviderRouteValidationTiming(t *testing.T) {
 			target    string
 			expectErr string
 		}{
-			{name: "present node", target: "p/real"},
-			{name: "missing node", target: "p/missing", expectErr: "outbound not found: p/missing"},
+			{name: "present node", target: "[p] real"},
+			{name: "missing node", target: "[p] missing", expectErr: "outbound not found: [p] missing"},
 		} {
 			t.Run(testCase.name, func(t *testing.T) {
 				ctx := include.Context(t.Context())
@@ -740,8 +740,8 @@ func TestProviderRouteValidationTiming(t *testing.T) {
 			target    string
 			expectErr string
 		}{
-			{name: "present node", target: "r/real"},
-			{name: "missing node", target: "r/missing", expectErr: "outbound not found: r/missing"},
+			{name: "present node", target: "[r] real"},
+			{name: "missing node", target: "[r] missing", expectErr: "outbound not found: [r] missing"},
 		} {
 			t.Run(testCase.name, func(t *testing.T) {
 				ctx := include.Context(t.Context())
