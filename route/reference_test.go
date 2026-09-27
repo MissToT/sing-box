@@ -269,7 +269,7 @@ func TestReferenceManagerTracksDynamicProviderResolvers(t *testing.T) {
 						RawDefaultRule: option.RawDefaultRule{Domain: []string{"example.com"}},
 						RuleAction: option.RuleAction{
 							Action:       "route",
-							RouteOptions: option.RouteActionOptions{Outbound: "p/node"},
+							RouteOptions: option.RouteActionOptions{Outbound: "[p] node"},
 						},
 					},
 				},
