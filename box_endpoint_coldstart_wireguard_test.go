@@ -208,7 +208,7 @@ func TestRemoteProviderColdStartOverWireGuardEndpoint(t *testing.T) {
 	outMgr := service.FromContext[adapter.OutboundManager](cliCtx)
 	sel, found := outMgr.Outbound("select")
 	require.True(t, found)
-	require.Equal(t, []string{"sub/prov-node"}, sel.(adapter.OutboundGroup).All())
+	require.Equal(t, []string{"[sub] prov-node"}, sel.(adapter.OutboundGroup).All())
 }
 
 func TestWireGuardSelfCycleFailsFast(t *testing.T) {
