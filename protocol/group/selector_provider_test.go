@@ -26,7 +26,7 @@ func TestSelectorDefaultFromProvider(t *testing.T) {
 		afterFirst    string
 	}{
 		{name: "mixed", outbounds: []string{"bootstrap"}, startSelected: "bootstrap", afterFirst: "bootstrap"},
-		{name: "provider only", startSelected: "Compatible", afterFirst: "first/a"},
+		{name: "provider only", startSelected: "Compatible", afterFirst: "[first] a"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			env := newSelectorTestEnv(t)
@@ -34,22 +34,22 @@ func TestSelectorDefaultFromProvider(t *testing.T) {
 			second := env.addProvider("second")
 			selector, err := env.start(option.SelectorOutboundOptions{
 				GroupCommonOption: option.GroupCommonOption{Outbounds: testCase.outbounds, Providers: []string{"first", "second"}},
-				Default:           "second/b",
+				Default:           "[second] b",
 			})
 			require.NoError(t, err)
 			require.Equal(t, testCase.startSelected, selected(selector))
 
 			// The first provider is published even though the default is not there yet.
-			first.load(t, "first/a")
-			require.Contains(t, selector.All(), "first/a")
+			first.load(t, "[first] a")
+			require.Contains(t, selector.All(), "[first] a")
 			require.Equal(t, testCase.afterFirst, selected(selector))
 
 			// The bootstrap selection must not shadow the default once it arrives.
-			second.load(t, "second/a", "second/b")
-			require.Equal(t, "second/b", selected(selector))
+			second.load(t, "[second] a", "[second] b")
+			require.Equal(t, "[second] b", selected(selector))
 
 			selector.finalizeProviderSelection()
-			require.Equal(t, "second/b", selected(selector))
+			require.Equal(t, "[second] b", selected(selector))
 			require.Empty(t, env.logger.warnings())
 		})
 	}
@@ -60,22 +60,22 @@ func TestSelectorMissingProviderDefaultFallsBack(t *testing.T) {
 	first := env.addProvider("first")
 	selector, err := env.start(option.SelectorOutboundOptions{
 		GroupCommonOption: option.GroupCommonOption{Providers: []string{"first"}},
-		Default:           "first/missing",
+		Default:           "[first] missing",
 	})
 	require.NoError(t, err)
-	first.load(t, "first/a", "first/b")
+	first.load(t, "[first] a", "[first] b")
 	selector.finalizeProviderSelection()
-	require.Equal(t, "first/a", selected(selector))
+	require.Equal(t, "[first] a", selected(selector))
 	require.Len(t, env.logger.warnings(), 1)
-	require.Contains(t, env.logger.warnings()[0], "first/missing")
+	require.Contains(t, env.logger.warnings()[0], "[first] missing")
 
 	// Finalizing again is a no-op.
 	selector.finalizeProviderSelection()
 	require.Len(t, env.logger.warnings(), 1)
 
 	// The default appearing later does not take over the running selection.
-	first.load(t, "first/a", "first/b", "first/missing")
-	require.Equal(t, "first/a", selected(selector))
+	first.load(t, "[first] a", "[first] b", "[first] missing")
+	require.Equal(t, "[first] a", selected(selector))
 }
 
 func TestSelectorRejectsUnreachableDefault(t *testing.T) {
@@ -92,31 +92,31 @@ func TestSelectorRejectsUnreachableDefault(t *testing.T) {
 		{
 			name:    "bare provider outbound",
 			options: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Providers: []string{"first"}}, Default: "a"},
-			message: "<provider tag>/<outbound tag>",
+			message: "[provider tag] outbound tag",
 		},
 		{
 			name:    "empty provider outbound tag",
-			options: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Providers: []string{"first"}}, Default: "first/"},
-			message: "<provider tag>/<outbound tag>",
+			options: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Providers: []string{"first"}}, Default: "[first] "},
+			message: "[provider tag] outbound tag",
 		},
 		{
 			name:    "unbound provider",
-			options: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Providers: []string{"first"}}, Default: "other/a"},
-			message: "default outbound not found: other/a",
+			options: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Providers: []string{"first"}}, Default: "[other] a"},
+			message: "default outbound not found: [other] a",
 		},
 		{
 			name: "excluded",
 			options: option.SelectorOutboundOptions{
-				GroupCommonOption: option.GroupCommonOption{Providers: []string{"first"}, Exclude: testRegexp(`/a$`)},
-				Default:           "first/a",
+				GroupCommonOption: option.GroupCommonOption{Providers: []string{"first"}, Exclude: testRegexp(`\] a$`)},
+				Default:           "[first] a",
 			},
 			message: "excluded",
 		},
 		{
 			name: "not included",
 			options: option.SelectorOutboundOptions{
-				GroupCommonOption: option.GroupCommonOption{Providers: []string{"first"}, Include: testRegexp(`/b$`)},
-				Default:           "first/a",
+				GroupCommonOption: option.GroupCommonOption{Providers: []string{"first"}, Include: testRegexp(`\] b$`)},
+				Default:           "[first] a",
 			},
 			message: "include",
 		},
@@ -136,13 +136,13 @@ func TestSelectorUseAllProvidersDefault(t *testing.T) {
 	second := env.addProvider("second")
 	selector, err := env.start(option.SelectorOutboundOptions{
 		GroupCommonOption: option.GroupCommonOption{UseAllProviders: true},
-		Default:           "second/b",
+		Default:           "[second] b",
 	})
 	require.NoError(t, err)
-	first.load(t, "first/a")
-	second.load(t, "second/a", "second/b")
+	first.load(t, "[first] a")
+	second.load(t, "[second] a", "[second] b")
 	selector.finalizeProviderSelection()
-	require.Equal(t, "second/b", selected(selector))
+	require.Equal(t, "[second] b", selected(selector))
 }
 
 func TestSelectorImplicitCompatibleDefault(t *testing.T) {
@@ -156,17 +156,17 @@ func TestSelectorImplicitCompatibleDefault(t *testing.T) {
 	selector.finalizeProviderSelection()
 	require.Equal(t, "Compatible", selected(selector))
 	require.Empty(t, env.logger.warnings())
-	first.load(t, "first/a")
-	require.Equal(t, "first/a", selected(selector))
+	first.load(t, "[first] a")
+	require.Equal(t, "[first] a", selected(selector))
 }
 
 func TestSelectorProviderCacheCannotMaskInvalidDefault(t *testing.T) {
-	for _, cached := range []string{"bootstrap", "first/a"} {
+	for _, cached := range []string{"bootstrap", "[first] a"} {
 		t.Run(cached, func(t *testing.T) {
 			env := newSelectorTestEnv(t)
 			env.cacheFile.selected["select"] = cached
 			first := env.addProvider("first")
-			first.setOutbounds("first/a")
+			first.setOutbounds("[first] a")
 			_, err := env.start(option.SelectorOutboundOptions{
 				GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"bootstrap"}, Providers: []string{"first"}},
 				Default:           "unbound/b",
@@ -182,9 +182,9 @@ func TestSelectorCachedSelectionBeatsDefault(t *testing.T) {
 		cached   string
 		expected string
 	}{
-		{name: "provider outbound", cached: "second/a", expected: "second/a"},
+		{name: "provider outbound", cached: "[second] a", expected: "[second] a"},
 		{name: "direct outbound", cached: "bootstrap", expected: "bootstrap"},
-		{name: "gone", cached: "second/gone", expected: "second/b"},
+		{name: "gone", cached: "[second] gone", expected: "[second] b"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			env := newSelectorTestEnv(t)
@@ -193,11 +193,11 @@ func TestSelectorCachedSelectionBeatsDefault(t *testing.T) {
 			second := env.addProvider("second")
 			selector, err := env.start(option.SelectorOutboundOptions{
 				GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"bootstrap"}, Providers: []string{"first", "second"}},
-				Default:           "second/b",
+				Default:           "[second] b",
 			})
 			require.NoError(t, err)
-			first.load(t, "first/a")
-			second.load(t, "second/a", "second/b")
+			first.load(t, "[first] a")
+			second.load(t, "[second] a", "[second] b")
 			selector.finalizeProviderSelection()
 			require.Equal(t, testCase.expected, selected(selector))
 			require.Empty(t, env.logger.warnings())
@@ -207,19 +207,19 @@ func TestSelectorCachedSelectionBeatsDefault(t *testing.T) {
 
 func TestSelectorCachedSelectionWithMissingDefault(t *testing.T) {
 	env := newSelectorTestEnv(t)
-	env.cacheFile.selected["select"] = "first/b"
+	env.cacheFile.selected["select"] = "[first] b"
 	first := env.addProvider("first")
 	selector, err := env.start(option.SelectorOutboundOptions{
 		GroupCommonOption: option.GroupCommonOption{Providers: []string{"first"}},
-		Default:           "first/missing",
+		Default:           "[first] missing",
 	})
 	require.NoError(t, err)
-	first.load(t, "first/a", "first/b")
+	first.load(t, "[first] a", "[first] b")
 	selector.finalizeProviderSelection()
-	require.Equal(t, "first/b", selected(selector))
+	require.Equal(t, "[first] b", selected(selector))
 	// The missing default is still reported even though the cache covers it.
 	require.Len(t, env.logger.warnings(), 1)
-	require.Contains(t, env.logger.warnings()[0], "first/missing")
+	require.Contains(t, env.logger.warnings()[0], "[first] missing")
 }
 
 func TestSelectorMissingDefaultUsesFinalFirstMember(t *testing.T) {
@@ -228,17 +228,17 @@ func TestSelectorMissingDefaultUsesFinalFirstMember(t *testing.T) {
 	second := env.addProvider("second")
 	selector, err := env.start(option.SelectorOutboundOptions{
 		GroupCommonOption: option.GroupCommonOption{Providers: []string{"first", "second"}},
-		Default:           "first/missing",
+		Default:           "[first] missing",
 	})
 	require.NoError(t, err)
 	// Providers finish loading out of member order.
-	second.load(t, "second/a")
-	require.Equal(t, "second/a", selected(selector))
-	first.load(t, "first/a")
+	second.load(t, "[second] a")
+	require.Equal(t, "[second] a", selected(selector))
+	first.load(t, "[first] a")
 	selector.finalizeProviderSelection()
-	require.Equal(t, []string{"first/a", "second/a"}, selector.All())
-	require.Equal(t, "first/a", selected(selector))
-	require.Contains(t, env.logger.warnings()[0], "use first/a")
+	require.Equal(t, []string{"[first] a", "[second] a"}, selector.All())
+	require.Equal(t, "[first] a", selected(selector))
+	require.Contains(t, env.logger.warnings()[0], "use [first] a")
 }
 
 func TestSelectorStartSeesLoadedProviderOutbounds(t *testing.T) {
@@ -246,16 +246,16 @@ func TestSelectorStartSeesLoadedProviderOutbounds(t *testing.T) {
 	first := env.addProvider("first")
 	// Like an inline provider, or a group created after providers have loaded,
 	// the outbounds exist before Start and no update follows.
-	first.setOutbounds("first/a", "first/b")
+	first.setOutbounds("[first] a", "[first] b")
 	selector, err := env.start(option.SelectorOutboundOptions{
 		GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"bootstrap"}, Providers: []string{"first"}},
-		Default:           "first/b",
+		Default:           "[first] b",
 	})
 	require.NoError(t, err)
-	require.Equal(t, []string{"bootstrap", "first/a", "first/b"}, selector.All())
-	require.Equal(t, "first/b", selected(selector))
+	require.Equal(t, []string{"bootstrap", "[first] a", "[first] b"}, selector.All())
+	require.Equal(t, "[first] b", selected(selector))
 	require.NoError(t, selector.Start(adapter.StartStatePostStart, env.scope))
-	require.Equal(t, "first/b", selected(selector))
+	require.Equal(t, "[first] b", selected(selector))
 	require.Empty(t, env.logger.warnings())
 }
 
@@ -286,26 +286,26 @@ func TestSelectorManualSelection(t *testing.T) {
 	first := env.addProvider("first")
 	selector, err := env.start(option.SelectorOutboundOptions{
 		GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"bootstrap"}, Providers: []string{"first"}},
-		Default:           "first/b",
+		Default:           "[first] b",
 	})
 	require.NoError(t, err)
 
 	// Choosing the bootstrap explicitly before providers load is kept.
 	require.True(t, selector.SelectOutbound("bootstrap"))
-	first.load(t, "first/a", "first/b", "first/c")
+	first.load(t, "[first] a", "[first] b", "[first] c")
 	selector.finalizeProviderSelection()
 	require.Equal(t, "bootstrap", selected(selector))
 
-	require.True(t, selector.SelectOutbound("first/c"))
-	require.Equal(t, "first/c", env.cacheFile.selected["select"])
-	require.False(t, selector.SelectOutbound("first/unknown"))
-	require.Equal(t, "first/c", selected(selector))
+	require.True(t, selector.SelectOutbound("[first] c"))
+	require.Equal(t, "[first] c", env.cacheFile.selected["select"])
+	require.False(t, selector.SelectOutbound("[first] unknown"))
+	require.Equal(t, "[first] c", selected(selector))
 
 	// The explicit selection comes back once its outbound reappears.
-	first.load(t, "first/a", "first/b")
-	require.Equal(t, "first/b", selected(selector))
-	first.load(t, "first/a", "first/b", "first/c")
-	require.Equal(t, "first/c", selected(selector))
+	first.load(t, "[first] a", "[first] b")
+	require.Equal(t, "[first] b", selected(selector))
+	first.load(t, "[first] a", "[first] b", "[first] c")
+	require.Equal(t, "[first] c", selected(selector))
 }
 
 func TestSelectorRuntimeRemoval(t *testing.T) {
@@ -313,27 +313,27 @@ func TestSelectorRuntimeRemoval(t *testing.T) {
 	first := env.addProvider("first")
 	selector, err := env.start(option.SelectorOutboundOptions{
 		GroupCommonOption: option.GroupCommonOption{Providers: []string{"first"}},
-		Default:           "first/b",
+		Default:           "[first] b",
 	})
 	require.NoError(t, err)
-	first.load(t, "first/a", "first/b", "first/c")
+	first.load(t, "[first] a", "[first] b", "[first] c")
 	selector.finalizeProviderSelection()
-	require.Equal(t, "first/b", selected(selector))
+	require.Equal(t, "[first] b", selected(selector))
 
 	// Removing both the selection and the default publishes the new members
 	// and falls back to the first one instead of keeping a closed outbound.
-	first.load(t, "first/a", "first/c")
-	require.Equal(t, []string{"first/a", "first/c"}, selector.All())
-	require.Equal(t, "first/a", selected(selector))
-	require.Same(t, first.outbound("first/a"), selector.Selected("tcp"))
+	first.load(t, "[first] a", "[first] c")
+	require.Equal(t, []string{"[first] a", "[first] c"}, selector.All())
+	require.Equal(t, "[first] a", selected(selector))
+	require.Same(t, first.outbound("[first] a"), selector.Selected("tcp"))
 	require.Len(t, env.logger.warnings(), 1)
 
 	// A replaced instance with the same tag is picked up.
 	previous := selector.Selected("tcp")
-	first.load(t, "first/a", "first/c")
-	require.Equal(t, "first/a", selected(selector))
+	first.load(t, "[first] a", "[first] c")
+	require.Equal(t, "[first] a", selected(selector))
 	require.NotSame(t, previous, selector.Selected("tcp"))
-	require.Same(t, first.outbound("first/a"), selector.Selected("tcp"))
+	require.Same(t, first.outbound("[first] a"), selector.Selected("tcp"))
 
 	// Losing every provider outbound falls back to Compatible; Compatible
 	// leaving again is not reported.
@@ -341,8 +341,8 @@ func TestSelectorRuntimeRemoval(t *testing.T) {
 	require.Equal(t, []string{"Compatible"}, selector.All())
 	require.Equal(t, "Compatible", selected(selector))
 	require.Len(t, env.logger.warnings(), 2)
-	first.load(t, "first/a")
-	require.Equal(t, "first/a", selected(selector))
+	first.load(t, "[first] a")
+	require.Equal(t, "[first] a", selected(selector))
 	require.Len(t, env.logger.warnings(), 2)
 }
 
@@ -365,15 +365,15 @@ func TestSelectorPostStartFinalizes(t *testing.T) {
 	first := env.addProvider("first")
 	selector, err := env.start(option.SelectorOutboundOptions{
 		GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"bootstrap"}, Providers: []string{"first"}},
-		Default:           "first/b",
+		Default:           "[first] b",
 	})
 	require.NoError(t, err)
-	first.load(t, "first/a")
+	first.load(t, "[first] a")
 	require.NoError(t, selector.Start(adapter.StartStatePostStart, env.scope))
 	require.Equal(t, "bootstrap", selected(selector))
 	require.Len(t, env.logger.warnings(), 1)
 	// Without finalizing, the default appearing now would still take over.
-	first.load(t, "first/a", "first/b")
+	first.load(t, "[first] a", "[first] b")
 	require.Equal(t, "bootstrap", selected(selector))
 }
 
