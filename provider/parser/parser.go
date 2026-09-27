@@ -132,7 +132,7 @@ func isProviderTag(detour string, tags []string, providerTag string) bool {
 		return true
 	}
 	if providerTag != "" && common.Any(tags, func(tag string) bool {
-		return detour == providerTag+"/"+tag
+		return detour == "["+providerTag+"] "+tag
 	}) {
 		return true
 	}
@@ -166,7 +166,7 @@ func overrideEndpoints(endpoints []option.Endpoint, overrideDialerOptions *optio
 							return nested.Detour.Tag == tag
 						}) {
 							if providerTag != "" {
-								nested.Detour.Tag = providerTag + "/" + nested.Detour.Tag
+								nested.Detour.Tag = "[" + providerTag + "] " + nested.Detour.Tag
 							}
 						}
 					}
@@ -228,10 +228,10 @@ func overrideDialerOption(options option.DialerOptions, overrideDialerOptions *o
 			return options.Detour.Tag == tag
 		}) {
 			if providerTag != "" {
-				options.Detour.Tag = providerTag + "/" + options.Detour.Tag
+				options.Detour.Tag = "[" + providerTag + "] " + options.Detour.Tag
 			}
 		} else if providerTag == "" || !common.Any(tags, func(tag string) bool {
-			return options.Detour.Tag == providerTag+"/"+tag
+			return options.Detour.Tag == "["+providerTag+"] "+tag
 		}) {
 			if len(options.Detour.Parameters) == 0 {
 				options.Detour = option.OutboundReference{}
