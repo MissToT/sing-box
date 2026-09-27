@@ -376,7 +376,7 @@ func TestOverrideEndpoints(t *testing.T) {
 			for _, ep := range eps[:8] {
 				dialerOpts, onDemand := extract(t, ep)
 				require.Equal(t, tc.wantOnDemand, onDemand, ep.Type)
-				require.Equal(t, option.OutboundReference{Tag: "sub/upstream"}, dialerOpts.Detour, ep.Type)
+				require.Equal(t, option.OutboundReference{Tag: "[sub] upstream"}, dialerOpts.Detour, ep.Type)
 				require.Equal(t, tc.wantBindIface, dialerOpts.BindInterface, ep.Type)
 				require.True(t, dialerOpts.ReuseAddr, ep.Type)
 			}
@@ -961,10 +961,10 @@ func TestOverrideEndpointsTailscaleNestedDialers(t *testing.T) {
 	require.Len(t, endpoints, 1)
 
 	ts := endpoints[0].Options.(*option.TailscaleEndpointOptions)
-	require.Equal(t, option.OutboundReference{Tag: "sub/relay"}, ts.Detour)
+	require.Equal(t, option.OutboundReference{Tag: "[sub] relay"}, ts.Detour)
 	require.Equal(t, "en0", ts.BindInterface)
 	require.NotNil(t, ts.DERPDialer)
-	require.Equal(t, option.OutboundReference{Tag: "sub/relay"}, ts.DERPDialer.Detour)
+	require.Equal(t, option.OutboundReference{Tag: "[sub] relay"}, ts.DERPDialer.Detour)
 	require.Equal(t, "eth1", ts.DERPDialer.BindInterface)
 	require.NotNil(t, ts.WireGuardDialer)
 	require.Equal(t, option.OutboundReference{Tag: "corp-egress"}, ts.WireGuardDialer.Detour)
@@ -1031,14 +1031,59 @@ func TestOverrideEndpointsNetBirdNestedDialers(t *testing.T) {
 	require.Equal(t, "en0", nbExt.BindInterface)
 	require.True(t, nbExt.OnDemand)
 	require.NotNil(t, nbExt.RelayDialer)
-	require.Equal(t, option.OutboundReference{Tag: "sub/relay"}, nbExt.RelayDialer.Detour)
+	require.Equal(t, option.OutboundReference{Tag: "[sub] relay"}, nbExt.RelayDialer.Detour)
 	require.Equal(t, "eth1", nbExt.RelayDialer.BindInterface)
 	require.NotNil(t, nbExt.WireGuardDialer)
 	require.Equal(t, option.OutboundReference{Tag: "corp-wg"}, nbExt.WireGuardDialer.Detour)
 	require.Empty(t, nbExt.WireGuardDialer.BindInterface)
 
 	nbInt := endpoints[1].Options.(*option.NetBirdEndpointOptions)
-	require.Equal(t, option.OutboundReference{Tag: "sub/relay"}, nbInt.Detour)
+	require.Equal(t, option.OutboundReference{Tag: "[sub] relay"}, nbInt.Detour)
 	require.Equal(t, "en0", nbInt.BindInterface)
 	require.True(t, nbInt.OnDemand)
+}
+
+func TestOverrideDialerOptionDetour(t *testing.T) {
+	// In-subscription detours must be rewritten to the provider-prefixed final
+	// tag of the referenced node, which uses the "[tag] " format.
+	testCases := []struct {
+		name        string
+		detour      string
+		tags        []string
+		providerTag string
+		expected    string
+	}{
+		{
+			name:        "prefix in-subscription detour",
+			detour:      "node1",
+			tags:        []string{"node1", "node2"},
+			providerTag: "myprov",
+			expected:    "[myprov] node1",
+		},
+		{
+			name:     "keep in-subscription detour without provider tag",
+			detour:   "node1",
+			tags:     []string{"node1", "node2"},
+			expected: "node1",
+		},
+		{
+			name:        "drop detour referencing unknown tag",
+			detour:      "elsewhere",
+			tags:        []string{"node1", "node2"},
+			providerTag: "myprov",
+			expected:    "",
+		},
+		{
+			name:        "keep empty detour",
+			tags:        []string{"node1"},
+			providerTag: "myprov",
+			expected:    "",
+		},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			options := overrideDialerOption(option.DialerOptions{Detour: option.OutboundReference{Tag: testCase.detour}}, nil, testCase.tags, testCase.providerTag)
+			require.Equal(t, testCase.expected, options.Detour.Tag)
+		})
+	}
 }

@@ -180,9 +180,9 @@ func TestProviderRemoteCacheReappliesOverridesAndFilters(t *testing.T) {
 			p1.cacheFile = cache
 			p1.httpClient = server.Client()
 			require.NoError(t, p1.fetch(ctx1, true))
-			require.Contains(t, captured1, "sub/alpha")
-			require.NotContains(t, captured1, "sub/beta")
-			require.True(t, captured1["sub/alpha"].TLS.Insecure)
+			require.Contains(t, captured1, "[sub] alpha")
+			require.NotContains(t, captured1, "[sub] beta")
+			require.True(t, captured1["[sub] alpha"].TLS.Insecure)
 
 			// Second run (offline cache restore): insecure=false, include=beta.
 			ctx2, _, captured2 := newTestRemoteProviderEnv(t, cache)
@@ -198,9 +198,9 @@ func TestProviderRemoteCacheReappliesOverridesAndFilters(t *testing.T) {
 			loaded, err := p2.loadCacheFile()
 			require.NoError(t, err)
 			require.True(t, loaded)
-			require.NotContains(t, captured2, "sub/alpha")
-			require.Contains(t, captured2, "sub/beta")
-			require.False(t, captured2["sub/beta"].TLS.Insecure)
+			require.NotContains(t, captured2, "[sub] alpha")
+			require.Contains(t, captured2, "[sub] beta")
+			require.False(t, captured2["[sub] beta"].TLS.Insecure)
 		})
 	}
 }
@@ -295,10 +295,10 @@ func TestProviderRemoteCacheReappliesEndpointOverride(t *testing.T) {
 			p1.cacheFile = cache
 			p1.httpClient = server.Client()
 			require.NoError(t, p1.fetch(ctx1, true))
-			require.Contains(t, captured1, "sub/mq")
-			require.False(t, captured1["sub/mq"].OnDemand)
-			require.NotNil(t, captured1["sub/mq"].TLS)
-			require.False(t, captured1["sub/mq"].TLS.Insecure)
+			require.Contains(t, captured1, "[sub] mq")
+			require.False(t, captured1["[sub] mq"].OnDemand)
+			require.NotNil(t, captured1["[sub] mq"].TLS)
+			require.False(t, captured1["[sub] mq"].TLS.Insecure)
 
 			// Offline cache restore with omitted override preserves subscription's original on_demand=true.
 			ctx2, captured2 := newEndpointEnv(cache)
@@ -312,8 +312,8 @@ func TestProviderRemoteCacheReappliesEndpointOverride(t *testing.T) {
 			loaded, err := p2.loadCacheFile()
 			require.NoError(t, err)
 			require.True(t, loaded)
-			require.Contains(t, captured2, "sub/mq")
-			require.True(t, captured2["sub/mq"].OnDemand)
+			require.Contains(t, captured2, "[sub] mq")
+			require.True(t, captured2["[sub] mq"].OnDemand)
 
 			// Offline cache restore with explicit override_endpoint.on_demand=false reapplies false.
 			ctx3, captured3 := newEndpointEnv(cache)
@@ -328,8 +328,8 @@ func TestProviderRemoteCacheReappliesEndpointOverride(t *testing.T) {
 			loaded, err = p3.loadCacheFile()
 			require.NoError(t, err)
 			require.True(t, loaded)
-			require.Contains(t, captured3, "sub/mq")
-			require.False(t, captured3["sub/mq"].OnDemand)
+			require.Contains(t, captured3, "[sub] mq")
+			require.False(t, captured3["[sub] mq"].OnDemand)
 		})
 	}
 }
@@ -484,7 +484,7 @@ func TestProviderRemoteLegacyProcessedCacheForcesUnconditionalRefresh(t *testing
 	require.True(t, p.lastUpdated.IsZero())
 
 	require.NoError(t, p.fetch(ctx, false))
-	require.False(t, captured["sub/alpha"].TLS.Insecure)
+	require.False(t, captured["[sub] alpha"].TLS.Insecure)
 	require.Equal(t, `"old-etag"`, p.lastEtag)
 }
 
@@ -938,7 +938,7 @@ func TestProviderRemoteSameStateDirectoryRestartAppliesCachedUpdate(t *testing.T
 			}
 			p1.httpClient = server.Client()
 			require.NoError(t, p1.fetch(ctx1, true))
-			require.Equal(t, "host-v1", captured1["sub/mesh"].Hostname)
+			require.Equal(t, "host-v1", captured1["[sub] mesh"].Hostname)
 
 			// Server publishes v2 with same state_directory: hot update is rejected with ErrRestartRequired,
 			// live instance keeps host-v1, and pending cache is persisted for the next cold start.
@@ -946,7 +946,7 @@ func TestProviderRemoteSameStateDirectoryRestartAppliesCachedUpdate(t *testing.T
 			currentEtag.Store(`"v2"`)
 			err = p1.fetch(ctx1, false)
 			require.ErrorIs(t, err, providerAdapter.ErrRestartRequired)
-			require.Equal(t, "host-v1", captured1["sub/mesh"].Hostname)
+			require.Equal(t, "host-v1", captured1["[sub] mesh"].Hostname)
 
 			// Cold restart: restoring from cache loads v2 without hitting the hot-replace loop.
 			ctx2, captured2 := newNetBirdEnv(cache)
@@ -963,7 +963,7 @@ func TestProviderRemoteSameStateDirectoryRestartAppliesCachedUpdate(t *testing.T
 			loaded, err := p2.loadCacheFile()
 			require.NoError(t, err)
 			require.True(t, loaded)
-			require.Equal(t, "host-v2", captured2["sub/mesh"].Hostname)
+			require.Equal(t, "host-v2", captured2["[sub] mesh"].Hostname)
 			// Pending cache must NOT be promoted before OnStarted() (after endpoint PostStart succeeds).
 			if tc.usePath {
 				_, statErr := os.Stat(p2.pendingCachePath())
@@ -1004,7 +1004,7 @@ func TestProviderRemoteSameStateDirectoryRestartAppliesCachedUpdate(t *testing.T
 			loaded, err = p3.loadCacheFile()
 			require.NoError(t, err)
 			require.True(t, loaded)
-			require.Equal(t, "host-v2", captured3["sub/mesh"].Hostname)
+			require.Equal(t, "host-v2", captured3["[sub] mesh"].Hostname)
 		})
 	}
 }
@@ -1098,7 +1098,7 @@ func TestProviderRemoteSameStateDirectoryInvalidPendingFallsBackToLastGoodCache(
 			}
 			p1.httpClient = server.Client()
 			require.NoError(t, p1.fetch(ctx1, true))
-			require.Equal(t, "host-v1", captured1["sub/mesh"].Hostname)
+			require.Equal(t, "host-v1", captured1["[sub] mesh"].Hostname)
 
 			// Stage constructor-invalid pending update with same state_directory.
 			currentBody.Store(subBadV2)
@@ -1122,8 +1122,8 @@ func TestProviderRemoteSameStateDirectoryInvalidPendingFallsBackToLastGoodCache(
 			loaded, err := p2.loadCacheFile()
 			require.NoError(t, err)
 			require.True(t, loaded)
-			require.Equal(t, "host-v1", captured2["sub/mesh"].Hostname)
-			_, leakedRelay := outMgr2.Outbound("sub/relay")
+			require.Equal(t, "host-v1", captured2["[sub] mesh"].Hostname)
+			_, leakedRelay := outMgr2.Outbound("[sub] relay")
 			require.False(t, leakedRelay, "partial outbound created while applying invalid pending cache must be cleaned up")
 			require.Equal(t, int64(10), p2.SubscriptionInfo().Upload, "subscription-userinfo from failed pending cache must not leak")
 			if tc.usePath {
@@ -1223,7 +1223,7 @@ func TestProviderRemoteNotModifiedAfterPendingRestartPreservesCacheConsistency(t
 			}
 			p1.httpClient = server.Client()
 			require.NoError(t, p1.fetch(ctx1, true))
-			require.Equal(t, "host-A", captured1["sub/mesh"].Hostname)
+			require.Equal(t, "host-A", captured1["[sub] mesh"].Hostname)
 
 			// Step 2: Server publishes B ("etag-B") -> ErrRestartRequired stages B in pending slot.
 			currentBody.Store(subB)
@@ -1255,7 +1255,7 @@ func TestProviderRemoteNotModifiedAfterPendingRestartPreservesCacheConsistency(t
 			loaded, err := p2.loadCacheFile()
 			require.NoError(t, err)
 			require.True(t, loaded)
-			require.Equal(t, "host-A", captured2["sub/mesh"].Hostname)
+			require.Equal(t, "host-A", captured2["[sub] mesh"].Hostname)
 			if tc.useCache {
 				require.Equal(t, `"etag-A"`, p2.lastEtag)
 			}
@@ -1282,7 +1282,7 @@ func TestProviderRemoteNotModifiedAfterPendingRestartPreservesCacheConsistency(t
 			loaded, err = p3.loadCacheFile()
 			require.NoError(t, err)
 			require.True(t, loaded)
-			require.Equal(t, "host-B", captured3["sub/mesh"].Hostname)
+			require.Equal(t, "host-B", captured3["[sub] mesh"].Hostname)
 			p3.OnStarted()
 			if tc.useCache {
 				require.Equal(t, `"etag-B"`, cache.LoadSubscription("sub").LastEtag)
@@ -1381,7 +1381,7 @@ func TestProviderRemoteSameStateDirectoryPostStartFailurePreservesLastGoodCache(
 			require.NoError(t, epMgr1.Start(adapter.StartStatePostStart, scope1))
 			require.NoError(t, epMgr1.Start(adapter.StartStateStarted, scope1))
 			p1.OnStarted()
-			require.Equal(t, "host-v1", captured1["sub/mesh"].Hostname)
+			require.Equal(t, "host-v1", captured1["[sub] mesh"].Hostname)
 
 			currentBody.Store(subPostStartFail)
 			currentEtag.Store(`"v2-bad-poststart"`)
@@ -1407,7 +1407,7 @@ func TestProviderRemoteSameStateDirectoryPostStartFailurePreservesLastGoodCache(
 			loaded, err := p2.loadCacheFile()
 			require.NoError(t, err)
 			require.True(t, loaded)
-			require.Equal(t, "host-bad-poststart", captured2["sub/mesh"].Hostname)
+			require.Equal(t, "host-bad-poststart", captured2["[sub] mesh"].Hostname)
 			p2.OnPostStart()
 			err = epMgr2.Start(adapter.StartStatePostStart, scope2)
 			require.ErrorContains(t, err, "domain resolver not found")
@@ -1444,7 +1444,7 @@ func TestProviderRemoteSameStateDirectoryPostStartFailurePreservesLastGoodCache(
 			require.NoError(t, epMgr3.Start(adapter.StartStatePostStart, scope3))
 			require.NoError(t, epMgr3.Start(adapter.StartStateStarted, scope3))
 			p3.OnStarted()
-			require.Equal(t, "host-v1", captured3["sub/mesh"].Hostname)
+			require.Equal(t, "host-v1", captured3["[sub] mesh"].Hostname)
 		})
 	}
 }
@@ -1537,7 +1537,7 @@ func TestProviderRemotePendingForeignFileNotLoadedOrDeleted(t *testing.T) {
 
 			// Normal 200 OK fetch and 304 Not Modified must leave foreign <path>.pending untouched.
 			require.NoError(t, p.fetch(ctx, true))
-			require.Equal(t, "host-v1", captured["sub/mesh"].Hostname)
+			require.Equal(t, "host-v1", captured["[sub] mesh"].Hostname)
 			require.NoError(t, p.fetch(ctx, false))
 			gotForeign, err = os.ReadFile(foreignPendingPath)
 			require.NoError(t, err)
@@ -1682,7 +1682,7 @@ func TestProviderRemoteExpiredPending200DoesNotPrematurelyPromote(t *testing.T) 
 			startCtx2 := adapter.NewHTTPStartContext()
 			require.NoError(t, p2.StartContext(ctx2, startCtx2))
 			startCtx2.Close()
-			require.Equal(t, "host-v2", captured2["sub/ts"].Hostname)
+			require.Equal(t, "host-v2", captured2["[sub] ts"].Hostname)
 			time.Sleep(60 * time.Millisecond)
 			require.Equal(t, reqsBefore, requests.Load(), "background refresh must not run before OnStarted")
 
@@ -1888,7 +1888,7 @@ func TestProviderRemotePreStartClosePreservesPending(t *testing.T) {
 			startCtxTools := adapter.NewHTTPStartContext()
 			require.NoError(t, pTools.StartContext(ctxTools, startCtxTools))
 			startCtxTools.Close()
-			require.Equal(t, "host-v2", capturedTools["sub/ts"].Hostname)
+			require.Equal(t, "host-v2", capturedTools["[sub] ts"].Hostname)
 			require.NoError(t, pTools.Close())
 
 			// Pending must still exist after PreStart-only close!
@@ -1911,7 +1911,7 @@ func TestProviderRemotePreStartClosePreservesPending(t *testing.T) {
 			startCtxDaemon := adapter.NewHTTPStartContext()
 			require.NoError(t, pDaemon.StartContext(ctxDaemon, startCtxDaemon))
 			startCtxDaemon.Close()
-			require.Equal(t, "host-v2", capturedDaemon["sub/ts"].Hostname)
+			require.Equal(t, "host-v2", capturedDaemon["[sub] ts"].Hostname)
 			pDaemon.OnPostStart()
 			pDaemon.OnStarted()
 			require.NoError(t, pDaemon.Close())

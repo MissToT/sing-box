@@ -157,9 +157,9 @@ func TestProviderHealthCheckBatchPublishAndSingleNotify(t *testing.T) {
 
 	p, history, sub := newHealthCheckFixture(t, server.URL, 5*time.Second, nodes)
 	history.UpdateURLTestHistory(map[string]*adapter.URLTestHistory{
-		"sub/fast": {Time: time.Now().Add(-time.Minute), Delay: 999},
-		"sub/slow": {Time: time.Now().Add(-time.Minute), Delay: 888},
-		"sub/fail": {Time: time.Now().Add(-time.Minute), Delay: 777},
+		"[sub] fast": {Time: time.Now().Add(-time.Minute), Delay: 999},
+		"[sub] slow": {Time: time.Now().Add(-time.Minute), Delay: 888},
+		"[sub] fail": {Time: time.Now().Add(-time.Minute), Delay: 777},
 	}, nil)
 	require.Equal(t, 0, drainNotifications(sub))
 
@@ -177,8 +177,8 @@ func TestProviderHealthCheckBatchPublishAndSingleNotify(t *testing.T) {
 	// Give the fast and failing workers time to complete; history must stay at old snapshot.
 	time.Sleep(50 * time.Millisecond)
 	require.Equal(t, 0, drainNotifications(sub), "must not notify while batch is still in progress")
-	require.Equal(t, uint16(999), history.LoadURLTestHistory("sub/fast").Delay)
-	require.Equal(t, uint16(777), history.LoadURLTestHistory("sub/fail").Delay)
+	require.Equal(t, uint16(999), history.LoadURLTestHistory("[sub] fast").Delay)
+	require.Equal(t, uint16(777), history.LoadURLTestHistory("[sub] fail").Delay)
 
 	// Re-entrant call while checking must return empty without notifying.
 	reentrantRes, reentrantErr := p.HealthCheck(t.Context())
@@ -189,17 +189,17 @@ func TestProviderHealthCheckBatchPublishAndSingleNotify(t *testing.T) {
 	close(releaseSlow)
 	wg.Wait()
 	require.NoError(t, err)
-	require.Contains(t, res, "sub/fast")
-	require.Contains(t, res, "sub/slow")
-	require.NotContains(t, res, "sub/fail")
+	require.Contains(t, res, "[sub] fast")
+	require.Contains(t, res, "[sub] slow")
+	require.NotContains(t, res, "[sub] fail")
 
 	// Exactly one notification for the entire batch, and full snapshot is already visible.
 	require.Equal(t, 1, drainNotifications(sub))
-	require.NotNil(t, history.LoadURLTestHistory("sub/fast"))
-	require.NotEqual(t, uint16(999), history.LoadURLTestHistory("sub/fast").Delay)
-	require.NotNil(t, history.LoadURLTestHistory("sub/slow"))
-	require.NotEqual(t, uint16(888), history.LoadURLTestHistory("sub/slow").Delay)
-	require.Nil(t, history.LoadURLTestHistory("sub/fail"))
+	require.NotNil(t, history.LoadURLTestHistory("[sub] fast"))
+	require.NotEqual(t, uint16(999), history.LoadURLTestHistory("[sub] fast").Delay)
+	require.NotNil(t, history.LoadURLTestHistory("[sub] slow"))
+	require.NotEqual(t, uint16(888), history.LoadURLTestHistory("[sub] slow").Delay)
+	require.Nil(t, history.LoadURLTestHistory("[sub] fail"))
 }
 
 func TestProviderHealthCheckEmptyAndConcurrencyLimit(t *testing.T) {
@@ -246,7 +246,7 @@ func TestProviderHealthCheckEmptyAndConcurrencyLimit(t *testing.T) {
 	require.LessOrEqual(t, maxInFlight.Load(), int32(10))
 	require.Equal(t, 1, drainNotifications(sub))
 	for i := range totalNodes {
-		require.NotNil(t, history.LoadURLTestHistory(fmt.Sprintf("sub/n%d", i)))
+		require.NotNil(t, history.LoadURLTestHistory(fmt.Sprintf("[sub] n%d", i)))
 	}
 }
 
@@ -273,13 +273,13 @@ func TestProviderHealthCheckTimeoutVsCallerCancelAndClose(t *testing.T) {
 	}
 	pTimeout, historyTimeout, subTimeout := newHealthCheckFixture(t, server.URL, 100*time.Millisecond, timeoutNodes)
 	historyTimeout.UpdateURLTestHistory(map[string]*adapter.URLTestHistory{
-		"sub/hang": {Time: time.Now(), Delay: 123},
+		"[sub] hang": {Time: time.Now(), Delay: 123},
 	}, nil)
 	res, err := pTimeout.HealthCheck(t.Context())
 	require.NoError(t, err)
-	require.Contains(t, res, "sub/ok")
-	require.NotContains(t, res, "sub/hang")
-	require.Nil(t, historyTimeout.LoadURLTestHistory("sub/hang"))
+	require.Contains(t, res, "[sub] ok")
+	require.NotContains(t, res, "[sub] hang")
+	require.Nil(t, historyTimeout.LoadURLTestHistory("[sub] hang"))
 	require.Equal(t, 1, drainNotifications(subTimeout))
 
 	// 2. Caller cancellation preserves completed results and leaves canceled nodes untouched.
@@ -311,7 +311,7 @@ func TestProviderHealthCheckTimeoutVsCallerCancelAndClose(t *testing.T) {
 	}
 	pCancel, historyCancel, subCancel := newHealthCheckFixture(t, server.URL, 5*time.Second, cancelNodes)
 	historyCancel.UpdateURLTestHistory(map[string]*adapter.URLTestHistory{
-		"sub/canceled": {Time: time.Now(), Delay: 456},
+		"[sub] canceled": {Time: time.Now(), Delay: 456},
 	}, nil)
 	reqCtx, cancelReq := context.WithCancel(t.Context())
 	var wg sync.WaitGroup
@@ -324,10 +324,10 @@ func TestProviderHealthCheckTimeoutVsCallerCancelAndClose(t *testing.T) {
 	cancelReq()
 	wg.Wait()
 	require.NoError(t, err)
-	require.Contains(t, res, "sub/done")
-	require.NotNil(t, historyCancel.LoadURLTestHistory("sub/done"))
-	require.NotNil(t, historyCancel.LoadURLTestHistory("sub/canceled"), "canceled node must keep old history")
-	require.Equal(t, uint16(456), historyCancel.LoadURLTestHistory("sub/canceled").Delay)
+	require.Contains(t, res, "[sub] done")
+	require.NotNil(t, historyCancel.LoadURLTestHistory("[sub] done"))
+	require.NotNil(t, historyCancel.LoadURLTestHistory("[sub] canceled"), "canceled node must keep old history")
+	require.Equal(t, uint16(456), historyCancel.LoadURLTestHistory("[sub] canceled").Delay)
 	require.Equal(t, 1, drainNotifications(subCancel))
 
 	// 3. Pre-canceled caller context: zero probes, zero updates, zero notifications.
@@ -385,5 +385,5 @@ func TestProviderHealthCheckTimeoutVsCallerCancelAndClose(t *testing.T) {
 	require.NoError(t, pClose.Close())
 	wgClose.Wait()
 	require.Equal(t, 0, drainNotifications(subClose), "closed provider must not publish late results")
-	require.Nil(t, historyClose.LoadURLTestHistory("sub/done"))
+	require.Nil(t, historyClose.LoadURLTestHistory("[sub] done"))
 }

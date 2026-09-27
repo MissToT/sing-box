@@ -114,12 +114,12 @@ func TestProviderHotUpdateKeepsUnchangedNodesAndConnections(t *testing.T) {
 	}
 	initial := opts(1, 1, false)
 	p.UpdateNodes(initial, nil)
-	stable, _ := p.Outbound("subscription/stable")
-	changed, _ := p.Outbound("subscription/changed")
+	stable, _ := p.Outbound("[subscription] stable")
+	changed, _ := p.Outbound("[subscription] changed")
 	conn, err := stable.DialContext(ctx, "tcp", M.Socksaddr{})
 	require.NoError(t, err)
 	defer conn.Close()
-	rawDetour, err := dialer.NewDetour(manager, option.OutboundReference{Tag: "subscription/changed"}, true)
+	rawDetour, err := dialer.NewDetour(manager, option.OutboundReference{Tag: "[subscription] changed"}, true)
 	require.NoError(t, err)
 	detour := rawDetour.(*dialer.DetourDialer)
 	first, err := detour.Dialer()
@@ -127,8 +127,8 @@ func TestProviderHotUpdateKeepsUnchangedNodesAndConnections(t *testing.T) {
 	require.Same(t, changed, first)
 	next := opts(1, 2, false)
 	p.UpdateNodes(next, nil)
-	stableAgain, _ := p.Outbound("subscription/stable")
-	changedAgain, _ := p.Outbound("subscription/changed")
+	stableAgain, _ := p.Outbound("[subscription] stable")
+	changedAgain, _ := p.Outbound("[subscription] changed")
 	require.Same(t, stable, stableAgain)
 	require.NotSame(t, changed, changedAgain)
 	require.EqualValues(t, 4, stable.(*testNode).starts.Load())
@@ -150,14 +150,14 @@ func TestProviderHotUpdateKeepsUnchangedNodesAndConnections(t *testing.T) {
 	require.Equal(t, "alive", string(result))
 	failed := opts(1, 3, true)
 	p.UpdateNodes(failed, nil)
-	retained, _ := p.Outbound("subscription/changed")
+	retained, _ := p.Outbound("[subscription] changed")
 	require.Same(t, changedAgain, retained)
 	require.EqualValues(t, 1, candidates[len(candidates)-1].closes.Load())
 	count := len(candidates)
 	p.UpdateNodes(failed, nil)
 	require.Len(t, candidates, count+1, "failed updates must be retried")
 	p.UpdateNodes(failed[:1], nil)
-	_, found := manager.Outbound("subscription/changed")
+	_, found := manager.Outbound("[subscription] changed")
 	require.False(t, found)
 	require.EqualValues(t, 1, changedAgain.(*testNode).closes.Load())
 	require.NoError(t, p.Close())
@@ -187,28 +187,28 @@ func TestProviderEndpointHotUpdate(t *testing.T) {
 	t.Cleanup(func() { p.Close() })
 	initial := []option.Endpoint{{Type: "test", Tag: "a", Options: &nodeOptions{Revision: 1}}}
 	p.UpdateNodes(nil, initial)
-	old, found := ep.Get("p/a")
+	old, found := ep.Get("[p] a")
 	require.True(t, found)
 	require.EqualValues(t, 4, old.(*testEndpointNode).starts.Load())
 	p.UpdateNodes(nil, initial)
-	same, _ := ep.Get("p/a")
+	same, _ := ep.Get("[p] a")
 	require.Same(t, old, same)
 	failed := []option.Endpoint{{Type: "test", Tag: "a", Options: &nodeOptions{Fail: true}}}
 	p.UpdateNodes(nil, failed)
-	same, _ = ep.Get("p/a")
+	same, _ = ep.Get("[p] a")
 	require.Same(t, old, same)
 	next := []option.Endpoint{{Type: "test", Tag: "a", Options: &nodeOptions{Revision: 2}}}
 	p.UpdateNodes(nil, next)
-	changed, _ := ep.Get("p/a")
+	changed, _ := ep.Get("[p] a")
 	require.NotSame(t, old, changed)
 	require.EqualValues(t, 1, old.(*testEndpointNode).closes.Load())
 	onDemandChanged := []option.Endpoint{{Type: "test", Tag: "a", Options: &nodeOptions{Revision: 2, OnDemand: true}}}
 	p.UpdateNodes(nil, onDemandChanged)
-	replaced, _ := ep.Get("p/a")
+	replaced, _ := ep.Get("[p] a")
 	require.NotSame(t, changed, replaced)
 	require.EqualValues(t, 1, changed.(*testEndpointNode).closes.Load())
 	p.UpdateNodes(nil, onDemandChanged)
-	sameReplaced, _ := ep.Get("p/a")
+	sameReplaced, _ := ep.Get("[p] a")
 	require.Same(t, replaced, sameReplaced)
 	require.NoError(t, p.Close())
 	require.EqualValues(t, 1, replaced.(*testEndpointNode).closes.Load())
@@ -243,11 +243,11 @@ func TestProviderOrdersCrossKindDependenciesAndRejectsCycles(t *testing.T) {
 	opts := func(dep string) *nodeOptions {
 		return &nodeOptions{DialerOptions: option.DialerOptions{Detour: option.OutboundReference{Tag: dep}}}
 	}
-	outs := []option.Outbound{{Type: "test", Tag: "last", Options: opts("p/middle")}, {Type: "test", Tag: "first", Options: opts("")}}
-	eps := []option.Endpoint{{Type: "test", Tag: "middle", Options: opts("p/first")}}
+	outs := []option.Outbound{{Type: "test", Tag: "last", Options: opts("[p] middle")}, {Type: "test", Tag: "first", Options: opts("")}}
+	eps := []option.Endpoint{{Type: "test", Tag: "middle", Options: opts("[p] first")}}
 	require.NoError(t, p.UpdateNodes(outs, eps))
-	require.Equal(t, []string{"p/first", "p/middle", "p/last"}, order)
-	outs[1].Options = opts("p/last")
+	require.Equal(t, []string{"[p] first", "[p] middle", "[p] last"}, order)
+	outs[1].Options = opts("[p] last")
 	require.ErrorContains(t, p.UpdateNodes(outs, eps), "circular")
 	require.Len(t, order, 3, "cycle rejection must not replace existing nodes")
 }
@@ -265,16 +265,16 @@ func TestProviderDoesNotOverwriteStaticOutboundOrEndpoint(t *testing.T) {
 	})
 	epMgr := endpoint.NewManager(epRegistry)
 	outMgr := outbound.NewManager(outRegistry, epMgr, option.OutboundReference{})
-	require.NoError(t, outMgr.Create(ctx, nil, logger, "p/static-out", "test", &nodeOptions{Revision: 1}))
-	require.NoError(t, epMgr.Create(ctx, nil, logger, "p/static-ep", "test", &nodeOptions{Revision: 1}))
+	require.NoError(t, outMgr.Create(ctx, nil, logger, "[p] static-out", "test", &nodeOptions{Revision: 1}))
+	require.NoError(t, epMgr.Create(ctx, nil, logger, "[p] static-ep", "test", &nodeOptions{Revision: 1}))
 	scope := adapter.NewScope(ctx, logger)
 	t.Cleanup(func() { require.NoError(t, scope.Close()) })
 	for _, stage := range adapter.ListStartStages {
 		require.NoError(t, scope.Start("endpoint", epMgr, stage))
 		require.NoError(t, scope.Start("outbound", outMgr, stage))
 	}
-	staticOut, _ := outMgr.Outbound("p/static-out")
-	staticEP, _ := epMgr.Get("p/static-ep")
+	staticOut, _ := outMgr.Outbound("[p] static-out")
+	staticEP, _ := epMgr.Get("[p] static-ep")
 
 	p := provider.NewAdapter(ctx, nil, outMgr, epMgr, factory, logger, "p", "inline", option.ProviderHealthCheckOptions{})
 	require.NoError(t, p.Start())
@@ -292,27 +292,27 @@ func TestProviderDoesNotOverwriteStaticOutboundOrEndpoint(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorContains(t, err, "conflicts with existing")
 
-	gotOut, found := outMgr.Outbound("p/static-out")
+	gotOut, found := outMgr.Outbound("[p] static-out")
 	require.True(t, found)
 	require.Same(t, staticOut, gotOut)
 	require.Zero(t, staticOut.(*testNode).closes.Load())
 
-	gotEP, found := epMgr.Get("p/static-ep")
+	gotEP, found := epMgr.Get("[p] static-ep")
 	require.True(t, found)
 	require.Same(t, staticEP, gotEP)
 	require.Zero(t, staticEP.(*testEndpointNode).closes.Load())
 
-	_, ownedFound := p.Outbound("p/owned")
+	_, ownedFound := p.Outbound("[p] owned")
 	require.True(t, ownedFound)
-	_, conflictOwned := p.Outbound("p/static-out")
+	_, conflictOwned := p.Outbound("[p] static-out")
 	require.False(t, conflictOwned)
 
 	// Removing everything from provider must leave static objects intact.
 	require.NoError(t, p.UpdateNodes(nil, nil))
-	gotOut, found = outMgr.Outbound("p/static-out")
+	gotOut, found = outMgr.Outbound("[p] static-out")
 	require.True(t, found)
 	require.Same(t, staticOut, gotOut)
-	gotEP, found = epMgr.Get("p/static-ep")
+	gotEP, found = epMgr.Get("[p] static-ep")
 	require.True(t, found)
 	require.Same(t, staticEP, gotEP)
 }
@@ -342,13 +342,13 @@ func TestProviderCrossKindReplacementFailurePreservesOldNode(t *testing.T) {
 
 	// Start as outbound.
 	require.NoError(t, p.UpdateNodes([]option.Outbound{{Type: "test", Tag: "node", Options: &nodeOptions{Revision: 1}}}, nil))
-	oldOut, found := outMgr.Outbound("p/node")
+	oldOut, found := outMgr.Outbound("[p] node")
 	require.True(t, found)
 
 	// Switch outbound -> failing endpoint: old outbound must stay active and unclosed.
 	err := p.UpdateNodes(nil, []option.Endpoint{{Type: "test", Tag: "node", Options: &nodeOptions{Revision: 2, Fail: true}}})
 	require.Error(t, err)
-	retainedOut, found := outMgr.Outbound("p/node")
+	retainedOut, found := outMgr.Outbound("[p] node")
 	require.True(t, found)
 	require.Same(t, oldOut, retainedOut)
 	require.Zero(t, oldOut.(*testNode).closes.Load())
@@ -357,17 +357,17 @@ func TestProviderCrossKindReplacementFailurePreservesOldNode(t *testing.T) {
 
 	// Switch outbound -> healthy endpoint: new endpoint published, old outbound closed.
 	require.NoError(t, p.UpdateNodes(nil, []option.Endpoint{{Type: "test", Tag: "node", Options: &nodeOptions{Revision: 3}}}))
-	newEP, found := epMgr.Get("p/node")
+	newEP, found := epMgr.Get("[p] node")
 	require.True(t, found)
 	require.EqualValues(t, 1, oldOut.(*testNode).closes.Load())
-	gotAfterSwitch, found := outMgr.Outbound("p/node")
+	gotAfterSwitch, found := outMgr.Outbound("[p] node")
 	require.True(t, found)
 	require.Same(t, newEP, gotAfterSwitch)
 
 	// Switch endpoint -> failing outbound: old endpoint must stay active and unclosed.
 	err = p.UpdateNodes([]option.Outbound{{Type: "test", Tag: "node", Options: &nodeOptions{Revision: 4, Fail: true}}}, nil)
 	require.Error(t, err)
-	retainedEP, found := epMgr.Get("p/node")
+	retainedEP, found := epMgr.Get("[p] node")
 	require.True(t, found)
 	require.Same(t, newEP, retainedEP)
 	require.Zero(t, newEP.(*testEndpointNode).closes.Load())
@@ -411,14 +411,14 @@ func TestDynamicProviderRejectsInlineIKEv2ServerCertificateProvider(t *testing.T
 	require.NoError(t, dynamicProvider.Start())
 	t.Cleanup(func() { require.NoError(t, dynamicProvider.Close()) })
 	require.ErrorContains(t, dynamicProvider.UpdateNodes(nil, []option.Endpoint{inlineCertEP}), "inline certificate_provider is not supported")
-	_, found := epMgr.Get("dyn/srv")
+	_, found := epMgr.Get("[dyn] srv")
 	require.False(t, found)
 
 	require.NoError(t, dynamicProvider.UpdateNodes(nil, []option.Endpoint{sharedCertEP}))
-	sharedNode, found := epMgr.Get("dyn/srv")
+	sharedNode, found := epMgr.Get("[dyn] srv")
 	require.True(t, found)
 	require.ErrorContains(t, dynamicProvider.UpdateNodes(nil, []option.Endpoint{inlineCertEP}), "inline certificate_provider is not supported")
-	retained, found := epMgr.Get("dyn/srv")
+	retained, found := epMgr.Get("[dyn] srv")
 	require.True(t, found)
 	require.Same(t, sharedNode, retained)
 
@@ -426,7 +426,7 @@ func TestDynamicProviderRejectsInlineIKEv2ServerCertificateProvider(t *testing.T
 	require.NoError(t, inlineProvider.Start())
 	t.Cleanup(func() { require.NoError(t, inlineProvider.Close()) })
 	require.NoError(t, inlineProvider.UpdateNodes(nil, []option.Endpoint{inlineCertEP}))
-	_, found = epMgr.Get("static/srv")
+	_, found = epMgr.Get("[static] srv")
 	require.True(t, found)
 }
 
@@ -476,14 +476,14 @@ func TestDynamicProviderRejectsInlineSSTPServerCertificateProvider(t *testing.T)
 	require.NoError(t, dynamicProvider.Start())
 	t.Cleanup(func() { require.NoError(t, dynamicProvider.Close()) })
 	require.ErrorContains(t, dynamicProvider.UpdateNodes(nil, []option.Endpoint{inlineCertEP}), "inline certificate_provider is not supported")
-	_, found := epMgr.Get("dyn/srv")
+	_, found := epMgr.Get("[dyn] srv")
 	require.False(t, found)
 
 	require.NoError(t, dynamicProvider.UpdateNodes(nil, []option.Endpoint{sharedCertEP}))
-	sharedNode, found := epMgr.Get("dyn/srv")
+	sharedNode, found := epMgr.Get("[dyn] srv")
 	require.True(t, found)
 	require.ErrorContains(t, dynamicProvider.UpdateNodes(nil, []option.Endpoint{inlineCertEP}), "inline certificate_provider is not supported")
-	retained, found := epMgr.Get("dyn/srv")
+	retained, found := epMgr.Get("[dyn] srv")
 	require.True(t, found)
 	require.Same(t, sharedNode, retained)
 
@@ -491,7 +491,7 @@ func TestDynamicProviderRejectsInlineSSTPServerCertificateProvider(t *testing.T)
 	require.NoError(t, inlineProvider.Start())
 	t.Cleanup(func() { require.NoError(t, inlineProvider.Close()) })
 	require.NoError(t, inlineProvider.UpdateNodes(nil, []option.Endpoint{inlineCertEP}))
-	_, found = epMgr.Get("static/srv")
+	_, found = epMgr.Get("[static] srv")
 	require.True(t, found)
 }
 
@@ -560,7 +560,7 @@ func TestDynamicProviderParameterizedReferenceSafety(t *testing.T) {
 		Tag:     "via-registered",
 		Options: &nodeOptions{DialerOptions: option.DialerOptions{Detour: preRegistered}},
 	}}, nil))
-	_, found := outMgr.Outbound("dyn/via-registered")
+	_, found := outMgr.Outbound("[dyn] via-registered")
 	require.True(t, found)
 
 	// 2. Unregistered static parameterized reference is rejected without dropping prior valid node.
@@ -570,14 +570,14 @@ func TestDynamicProviderParameterizedReferenceSafety(t *testing.T) {
 		Tag:     "via-unregistered",
 		Options: &nodeOptions{DialerOptions: option.DialerOptions{Detour: unregistered}},
 	}}, nil), "unregistered outbound reference")
-	_, found = outMgr.Outbound("dyn/via-registered")
+	_, found = outMgr.Outbound("[dyn] via-registered")
 	require.True(t, found)
 
 	// 3. Parameterized reference to a dynamic internal provider node is rejected.
 	require.ErrorContains(t, dynamicProvider.UpdateNodes([]option.Outbound{{
 		Type:    "test",
 		Tag:     "via-internal",
-		Options: &nodeOptions{DialerOptions: option.DialerOptions{Detour: option.OutboundReference{Tag: "dyn/local-wg", Parameters: json.RawMessage(`{"peer":"second"}`)}}},
+		Options: &nodeOptions{DialerOptions: option.DialerOptions{Detour: option.OutboundReference{Tag: "[dyn] local-wg", Parameters: json.RawMessage(`{"peer":"second"}`)}}},
 	}}, []option.Endpoint{{
 		Type:    "test-ep",
 		Tag:     "local-wg",
@@ -604,7 +604,7 @@ func TestDynamicProviderParameterizedReferenceSafety(t *testing.T) {
 	require.Equal(t, "wg", parsedOut[0].Options.(*option.SOCKSOutboundOptions).Detour.Tag)
 	require.NotEmpty(t, parsedOut[0].Options.(*option.SOCKSOutboundOptions).Detour.Parameters)
 	require.NoError(t, dynamicProvider.UpdateNodes(parsedOut, parsedEp))
-	_, found = outMgr.Outbound("dyn/parsed-registered")
+	_, found = outMgr.Outbound("[dyn] parsed-registered")
 	require.True(t, found)
 
 	unregisteredSub := `{"outbounds":[{"type":"socks","tag":"parsed-unregistered","server":"192.0.2.10","server_port":1080,"detour":{"tag":"wg","peer":"first"}}]}`
@@ -615,7 +615,7 @@ func TestDynamicProviderParameterizedReferenceSafety(t *testing.T) {
 	require.NotEmpty(t, parsedOut[0].Options.(*option.SOCKSOutboundOptions).Detour.Parameters)
 	require.ErrorContains(t, dynamicProvider.UpdateNodes(parsedOut, parsedEp), "unregistered outbound reference")
 	// Prior valid node must remain active after rejected update.
-	_, found = outMgr.Outbound("dyn/parsed-registered")
+	_, found = outMgr.Outbound("[dyn] parsed-registered")
 	require.True(t, found)
 
 	plainExternalSub := `{"outbounds":[{"type":"socks","tag":"parsed-plain-ext","server":"192.0.2.10","server_port":1080,"detour":"nonexistent-ext"}]}`
@@ -671,19 +671,19 @@ func TestDynamicProviderNetBirdDependenciesAndCycle(t *testing.T) {
 	p.RewriteDetourForProviderEndpoints(epOpts, outOpts)
 	nbOpt := epOpts[0].Options.(*option.NetBirdEndpointOptions)
 	require.Equal(t, "static-ext", nbOpt.Detour.Tag)
-	require.Equal(t, "nbsub/relay-node", nbOpt.RelayDialer.Detour.Tag)
+	require.Equal(t, "[nbsub] relay-node", nbOpt.RelayDialer.Detour.Tag)
 	require.Equal(t, "static-ext", nbOpt.WireGuardDialer.Detour.Tag)
 
 	createdOrder = nil
 	require.NoError(t, p.UpdateNodes(outOpts, epOpts))
-	require.Equal(t, []string{"nbsub/relay-node", "nbsub/mesh"}, createdOrder)
+	require.Equal(t, []string{"[nbsub] relay-node", "[nbsub] mesh"}, createdOrder)
 
 	// Circular nested dependency through relay_dialer must be rejected.
 	cycleOut := []option.Outbound{{
 		Type: "test",
 		Tag:  "relay-node",
 		Options: &nodeOptions{
-			DialerOptions: option.DialerOptions{Detour: option.OutboundReference{Tag: "nbsub/mesh"}},
+			DialerOptions: option.DialerOptions{Detour: option.OutboundReference{Tag: "[nbsub] mesh"}},
 		},
 	}}
 	require.ErrorContains(t, p.UpdateNodes(cycleOut, epOpts), "circular provider dependency")
@@ -783,13 +783,13 @@ func TestDynamicProviderSameStateDirectoryHotReplace(t *testing.T) {
 
 			// 1. Initial creation succeeds.
 			require.NoError(t, p.UpdateNodes(nil, []option.Endpoint{tc.makeOpt(dirA, "host-1")}))
-			first, found := epMgr.Get("dyn/vpn")
+			first, found := epMgr.Get("[dyn] vpn")
 			require.True(t, found)
 			require.Equal(t, int32(1), created.Load())
 
 			// 2. Identical config is a no-op.
 			require.NoError(t, p.UpdateNodes(nil, []option.Endpoint{tc.makeOpt(dirA, "host-1")}))
-			same, _ := epMgr.Get("dyn/vpn")
+			same, _ := epMgr.Get("[dyn] vpn")
 			require.Same(t, first, same)
 			require.Equal(t, int32(1), created.Load())
 
@@ -797,7 +797,7 @@ func TestDynamicProviderSameStateDirectoryHotReplace(t *testing.T) {
 			err := p.UpdateNodes(nil, []option.Endpoint{tc.makeOpt(dirA, "host-2")})
 			require.ErrorContains(t, err, tc.wantLabel)
 			require.ErrorContains(t, err, "restart is required")
-			retained, found := epMgr.Get("dyn/vpn")
+			retained, found := epMgr.Get("[dyn] vpn")
 			require.True(t, found)
 			require.Same(t, first, retained)
 			require.Equal(t, int32(1), created.Load())
@@ -806,13 +806,13 @@ func TestDynamicProviderSameStateDirectoryHotReplace(t *testing.T) {
 			// 4. Symlink resolving to the same directory is also rejected.
 			err = p.UpdateNodes(nil, []option.Endpoint{tc.makeOpt(linkA, "host-3")})
 			require.ErrorContains(t, err, "restart is required")
-			retained, _ = epMgr.Get("dyn/vpn")
+			retained, _ = epMgr.Get("[dyn] vpn")
 			require.Same(t, first, retained)
 			require.Equal(t, int32(1), created.Load())
 
 			// 5. Config change with a different state_directory atomically replaces and closes old instance.
 			require.NoError(t, p.UpdateNodes(nil, []option.Endpoint{tc.makeOpt(dirB, "host-2")}))
-			replaced, found := epMgr.Get("dyn/vpn")
+			replaced, found := epMgr.Get("[dyn] vpn")
 			require.True(t, found)
 			require.NotSame(t, first, replaced)
 			require.Equal(t, int32(2), created.Load())
@@ -820,11 +820,11 @@ func TestDynamicProviderSameStateDirectoryHotReplace(t *testing.T) {
 
 			// 6. Default (empty) state_directory is also rejected on hot-replace.
 			require.NoError(t, p.UpdateNodes(nil, []option.Endpoint{tc.makeOpt("", "default-1")}))
-			defFirst, _ := epMgr.Get("dyn/vpn")
+			defFirst, _ := epMgr.Get("[dyn] vpn")
 			err = p.UpdateNodes(nil, []option.Endpoint{tc.makeOpt("", "default-2")})
 			require.ErrorIs(t, err, provider.ErrRestartRequired)
 			require.ErrorContains(t, err, "restart is required")
-			defRetained, _ := epMgr.Get("dyn/vpn")
+			defRetained, _ := epMgr.Get("[dyn] vpn")
 			require.Same(t, defFirst, defRetained)
 		})
 	}
@@ -870,13 +870,13 @@ func TestDynamicProviderSameStateDirectoryHotReplacePreservesOldDetour(t *testin
 			Tag:  "mesh",
 			Options: &option.NetBirdEndpointOptions{
 				StateDirectory: dirA,
-				RelayDialer:    &option.DialerOptions{Detour: option.OutboundReference{Tag: "p/relay-a"}},
+				RelayDialer:    &option.DialerOptions{Detour: option.OutboundReference{Tag: "[p] relay-a"}},
 			},
 		}},
 	))
-	relayA, found := outMgr.Outbound("p/relay-a")
+	relayA, found := outMgr.Outbound("[p] relay-a")
 	require.True(t, found)
-	mesh1, found := epMgr.Get("p/mesh")
+	mesh1, found := epMgr.Get("[p] mesh")
 	require.True(t, found)
 	require.Equal(t, int32(1), relayCreated.Load())
 	require.Equal(t, int32(1), meshCreated.Load())
@@ -890,18 +890,18 @@ func TestDynamicProviderSameStateDirectoryHotReplacePreservesOldDetour(t *testin
 			Tag:  "mesh",
 			Options: &option.NetBirdEndpointOptions{
 				StateDirectory: dirA,
-				RelayDialer:    &option.DialerOptions{Detour: option.OutboundReference{Tag: "p/relay-b"}},
+				RelayDialer:    &option.DialerOptions{Detour: option.OutboundReference{Tag: "[p] relay-b"}},
 			},
 		}},
 	)
 	require.ErrorIs(t, err, provider.ErrRestartRequired)
-	gotRelayA, found := outMgr.Outbound("p/relay-a")
+	gotRelayA, found := outMgr.Outbound("[p] relay-a")
 	require.True(t, found, "old detour outbound must remain registered when same-directory hot-replace is rejected")
 	require.Same(t, relayA, gotRelayA)
 	require.Zero(t, relayA.(*testNode).closes.Load())
-	_, foundRelayB := outMgr.Outbound("p/relay-b")
+	_, foundRelayB := outMgr.Outbound("[p] relay-b")
 	require.False(t, foundRelayB, "replacement detour must not be created when update requires restart")
-	gotMesh, found := epMgr.Get("p/mesh")
+	gotMesh, found := epMgr.Get("[p] mesh")
 	require.True(t, found)
 	require.Same(t, mesh1, gotMesh)
 	require.Zero(t, mesh1.(*testEndpointNode).closes.Load())
@@ -982,7 +982,7 @@ func TestDynamicProviderRenamedStatefulEndpointSameStateDirectoryRequiresRestart
 			require.NoError(t, os.MkdirAll(stateDir, 0o700))
 
 			require.NoError(t, p.UpdateNodes(nil, []option.Endpoint{tc.makeOpt("vpn-old", stateDir, "host-1")}))
-			origEP, found := epMgr.Get("p/vpn-old")
+			origEP, found := epMgr.Get("[p] vpn-old")
 			require.True(t, found)
 			require.Equal(t, int32(1), created.Load())
 
@@ -990,10 +990,10 @@ func TestDynamicProviderRenamedStatefulEndpointSameStateDirectoryRequiresRestart
 			// reject hot replacement and require restart.
 			err := p.UpdateNodes(nil, []option.Endpoint{tc.makeOpt("vpn-new", stateDir, "host-2")})
 			require.ErrorIs(t, err, provider.ErrRestartRequired)
-			gotOld, found := epMgr.Get("p/vpn-old")
+			gotOld, found := epMgr.Get("[p] vpn-old")
 			require.True(t, found)
 			require.Same(t, origEP, gotOld)
-			_, foundNew := epMgr.Get("p/vpn-new")
+			_, foundNew := epMgr.Get("[p] vpn-new")
 			require.False(t, foundNew)
 			require.Equal(t, int32(1), created.Load())
 		})
@@ -1070,7 +1070,7 @@ func TestDynamicProviderRejectsDuplicateStatefulStateDirectoryInBatch(t *testing
 			require.NoError(t, os.MkdirAll(stateDir, 0o700))
 
 			require.NoError(t, p.UpdateNodes(nil, []option.Endpoint{tc.makeOpt("vpn-a", stateDir, "host-a")}))
-			origA, found := epMgr.Get("p/vpn-a")
+			origA, found := epMgr.Get("[p] vpn-a")
 			require.True(t, found)
 			require.Equal(t, int32(1), created.Load())
 
@@ -1083,10 +1083,10 @@ func TestDynamicProviderRejectsDuplicateStatefulStateDirectoryInBatch(t *testing
 			require.Error(t, err)
 			require.NotErrorIs(t, err, provider.ErrRestartRequired)
 			require.ErrorContains(t, err, "duplicate")
-			gotA, found := epMgr.Get("p/vpn-a")
+			gotA, found := epMgr.Get("[p] vpn-a")
 			require.True(t, found)
 			require.Same(t, origA, gotA)
-			_, foundB := epMgr.Get("p/vpn-b")
+			_, foundB := epMgr.Get("[p] vpn-b")
 			require.False(t, foundB)
 			require.Equal(t, int32(1), created.Load())
 		})
