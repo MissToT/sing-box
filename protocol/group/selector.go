@@ -378,7 +378,7 @@ func (s *Selector) finalizeProviderSelection() {
 }
 
 // checkDefault rejects default tags that can never become a member: provider
-// outbounds are always tagged "<provider tag>/<outbound tag>" and filtered by
+// outbounds are always tagged "[provider tag] outbound tag" and filtered by
 // exclude and include, so only a missing provider outbound is left to runtime.
 func (s *Selector) checkDefault(directTags []string) error {
 	if s.defaultTag == "" || slices.Contains(directTags, s.defaultTag) {
@@ -392,10 +392,10 @@ func (s *Selector) checkDefault(directTags []string) error {
 		return nil
 	}
 	if !slices.ContainsFunc(s.providerTags, func(providerTag string) bool {
-		outboundTag, found := strings.CutPrefix(s.defaultTag, providerTag+"/")
+		outboundTag, found := strings.CutPrefix(s.defaultTag, "["+providerTag+"] ")
 		return found && outboundTag != ""
 	}) {
-		return E.New("default outbound not found: ", s.defaultTag, " (provider outbounds must be referenced as <provider tag>/<outbound tag>)")
+		return E.New("default outbound not found: ", s.defaultTag, " (provider outbounds must be referenced as [provider tag] outbound tag)")
 	}
 	if s.exclude != nil && s.exclude.MatchString(s.defaultTag) {
 		return E.New("default outbound is excluded by exclude: ", s.defaultTag)

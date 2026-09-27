@@ -203,10 +203,10 @@ func overrideDialerOption(options option.DialerOptions, overrideDialerOptions *o
 			return options.Detour == tag
 		}) {
 			if providerTag != "" {
-				options.Detour = providerTag + "/" + options.Detour
+				options.Detour = "[" + providerTag + "] " + options.Detour
 			}
 		} else if providerTag == "" || !common.Any(tags, func(tag string) bool {
-			return options.Detour == providerTag+"/"+tag
+			return options.Detour == "["+providerTag+"] "+tag
 		}) {
 			options.Detour = ""
 		}
