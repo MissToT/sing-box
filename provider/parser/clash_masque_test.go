@@ -733,7 +733,7 @@ proxies:
     sni: trojan.example.com
 `, keys.privateKeySEC1, keys.publicKeySPKI, keys.privateKeySEC1, keys.publicKeySPKI)
 
-	// Default: on_demand is false, override_tls applies to trojan ONLY, dialer-proxy qualified to sub/upstream.
+	// Default: on_demand is false, override_tls applies to trojan ONLY, dialer-proxy qualified to [sub] upstream.
 	outbounds, endpoints, err := ParseSubscription(
 		context.Background(),
 		yamlDoc,
@@ -756,7 +756,7 @@ proxies:
 
 	h2Opts := endpoints[0].Options.(*option.MASQUEClientEndpointOptions)
 	require.False(t, h2Opts.OnDemand)
-	require.Equal(t, "sub/upstream", h2Opts.Detour)
+	require.Equal(t, "[sub] upstream", h2Opts.Detour)
 	require.Equal(t, "en0", h2Opts.BindInterface)
 	require.Equal(t, &option.OutboundTLSOptions{
 		Enabled:    true,
