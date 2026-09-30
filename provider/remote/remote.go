@@ -435,10 +435,13 @@ func (s *ProviderRemote) fetch(ctx context.Context, isStart bool) error {
 }
 
 func (s *ProviderRemote) loadCacheFile() (bool, error) {
-	var content []byte
-	var lastUpdated time.Time
-	var lastEtag string
-	var saveSub *adapter.SavedBinary
+	var (
+		content     []byte
+		lastUpdated time.Time
+		lastEtag    string
+		saveSub     *adapter.SavedBinary
+		repair      *adapter.SavedBinary
+	)
 	if s.cacheFile != nil {
 		if saveSub = s.cacheFile.LoadSubscription(s.Tag()); saveSub != nil {
 			if len(saveSub.URLHash) > 0 && !bytes.Equal(saveSub.URLHash, s.urlHash[:]) {
@@ -474,8 +477,20 @@ func (s *ProviderRemote) loadCacheFile() (bool, error) {
 			return false, closeErr
 		}
 		if saveSub != nil {
-			if !s.hash.Equal(hash.MakeHash(content)) {
-				return false, E.New("load outbound provider cache file failed: validation failed")
+			// The file is authoritative and the database only records which revision
+			// it last saw, so a mismatch means the two drifted apart rather than that
+			// the file is unusable. Keep it and repair the database below instead of
+			// discarding a perfectly readable subscription.
+			fileHash := hash.MakeHash(content)
+			if !s.hash.IsValid() || !s.hash.Equal(fileHash) {
+				s.logger.Warn("outbound provider cache file does not match the cache database, using the cache file")
+				s.hash = fileHash
+				repair = &adapter.SavedBinary{
+					Hash:        fileHash,
+					LastUpdated: saveSub.LastUpdated,
+					LastEtag:    saveSub.LastEtag,
+					URLHash:     s.urlHash[:],
+				}
 			}
 			lastUpdated = saveSub.LastUpdated
 			lastEtag = saveSub.LastEtag
@@ -492,6 +507,11 @@ func (s *ProviderRemote) loadCacheFile() (bool, error) {
 	isRaw, err := s.loadFromContent(content)
 	if err != nil {
 		return false, err
+	}
+	if repair != nil && s.cacheFile != nil {
+		if err := s.cacheFile.SaveSubscription(s.Tag(), repair); err != nil {
+			s.logger.Error("repair outbound provider cache: ", err)
+		}
 	}
 	s.UpdateGroups()
 	if isRaw {
