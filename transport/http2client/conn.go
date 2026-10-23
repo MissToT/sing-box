@@ -23,14 +23,18 @@ var (
 )
 
 type StreamConn struct {
-	conn          *clientConn
-	id            uint32
-	keepSession   bool
-	response      chan struct{}
-	responseTimer *time.Timer
-	responded     bool
-	err           error
-	closed        bool
+	conn             *clientConn
+	id               uint32
+	keepSession      bool
+	headersWritten   chan struct{}
+	headersFlushed   bool
+	headersDone      bool
+	response         chan struct{}
+	responseTimer    *time.Timer
+	responseTimerGen uint64
+	responded        bool
+	err              error
+	closed           bool
 
 	readAccess    sync.Mutex
 	readable      chan struct{}
@@ -48,6 +52,80 @@ type StreamConn struct {
 	writeDeadline pipe.Deadline
 }
 
+func (s *StreamConn) markHeadersFlushed() {
+	if s.headersWritten != nil && !s.headersDone {
+		s.headersFlushed = true
+		s.headersDone = true
+		close(s.headersWritten)
+	}
+}
+
+func (s *StreamConn) finishHeadersWritten() {
+	if s.headersWritten != nil && !s.headersDone {
+		s.headersDone = true
+		close(s.headersWritten)
+	}
+}
+
+func (s *StreamConn) WaitHeadersWritten(ctx context.Context) error {
+	if s.headersWritten == nil {
+		return nil
+	}
+	select {
+	case <-s.headersWritten:
+		s.conn.access.Lock()
+		flushed := s.headersFlushed
+		err := s.err
+		s.conn.access.Unlock()
+		if flushed {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return net.ErrClosed
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *StreamConn) SetResponseDeadline(deadline time.Time) {
+	s.conn.access.Lock()
+	defer s.conn.access.Unlock()
+	if s.responded || s.err != nil {
+		return
+	}
+	s.responseTimerGen++
+	if s.responseTimer != nil {
+		s.responseTimer.Stop()
+		s.responseTimer = nil
+	}
+	if deadline.IsZero() {
+		return
+	}
+	remaining := time.Until(deadline)
+	if remaining <= 0 {
+		s.reset(os.ErrDeadlineExceeded, http2.ErrCodeCancel)
+		return
+	}
+	gen := s.responseTimerGen
+	s.responseTimer = time.AfterFunc(remaining, func() {
+		s.responseTimeout(gen)
+	})
+}
+
+func (s *StreamConn) ResponseErr() (error, bool) {
+	select {
+	case <-s.response:
+		if s.responded {
+			return nil, true
+		}
+		return s.err, true
+	default:
+		return nil, false
+	}
+}
+
 func (s *StreamConn) WaitResponse(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
@@ -60,17 +138,19 @@ func (s *StreamConn) WaitResponse(ctx context.Context) error {
 	}
 }
 
-func (s *StreamConn) responseTimeout() {
+func (s *StreamConn) responseTimeout(gen uint64) {
 	s.conn.access.Lock()
 	defer s.conn.access.Unlock()
-	if !s.responded && s.err == nil {
+	if s.responseTimerGen == gen && !s.responded && s.err == nil {
 		s.reset(os.ErrDeadlineExceeded, http2.ErrCodeCancel)
 	}
 }
 
 func (s *StreamConn) finishResponse() {
+	s.responseTimerGen++
 	if s.responseTimer != nil {
 		s.responseTimer.Stop()
+		s.responseTimer = nil
 	}
 	close(s.response)
 }
@@ -80,6 +160,7 @@ func (s *StreamConn) fail(err error) {
 		return
 	}
 	s.err = err
+	s.finishHeadersWritten()
 	if !s.responded {
 		s.finishResponse()
 	}
@@ -211,6 +292,7 @@ func (s *StreamConn) Close() error {
 		return nil
 	}
 	s.closed = true
+	s.finishHeadersWritten()
 	s.reset(net.ErrClosed, http2.ErrCodeCancel)
 	delete(cc.streams, s.id)
 	s.refund(buf.LenMulti(s.queue))

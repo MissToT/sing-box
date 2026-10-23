@@ -14372,6 +14372,9 @@
             "disable_version_fallback": {
               "type": "boolean"
             },
+            "udp_fast_open": {
+              "type": "boolean"
+            },
             "connection_rotation_interval": {
               "$ref": "#/$defs/Duration"
             },
