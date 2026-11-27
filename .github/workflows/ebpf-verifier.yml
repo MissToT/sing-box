@@ -50,7 +50,7 @@ jobs:
 
       - name: Test sing-box integration
         run: |
-          go test -tags with_ebpf \
+          go test -tags with_ebpf,with_wireguard \
             ./adapter ./common/dialer ./common/listener ./common/udpio ./protocol/ebpf ./daemon ./cmd/sing-box .
           go test -run '^$' -tags with_ebpf,with_gvisor ./protocol/tailscale
 
