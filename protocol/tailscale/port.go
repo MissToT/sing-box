@@ -85,10 +85,7 @@ func (t *Endpoint) JudgeFlow(network uint8, source netip.AddrPort, destination n
 		return tun.FlowVerdict{Action: tun.ActionAccept}
 	}
 	if t.client.Snapshot().IsLocalAddress(destination.Addr()) {
-		if t.systemInterface {
-			return tun.FlowVerdict{Action: tun.ActionAccept}
-		}
-		return adapter.JudgeHostFlow(t.ctx, t.network, t.logger, network, source, destination)
+		return tun.FlowVerdict{Action: tun.ActionAccept}
 	}
 	metadata := adapter.InboundContext{Inbound: t.Tag(), InboundType: t.Type()}
 	target := tailscale.UnmapVia(destination.Addr())
