@@ -53,10 +53,7 @@ func (t *Endpoint) JudgeFlow(network uint8, source netip.AddrPort, destination n
 	}
 	inet4Address, inet6Address := t.PortAddresses()
 	if destination.Addr() == inet4Address || destination.Addr() == inet6Address {
-		if t.systemInterface {
-			return tun.FlowVerdict{Action: tun.ActionAccept}
-		}
-		return adapter.JudgeHostFlow(t.ctx, t.network, t.logger, network, source, destination)
+		return tun.FlowVerdict{Action: tun.ActionAccept}
 	}
 	if t.started.Load() {
 		tsFilter := t.wgEngine.GetFilter()
