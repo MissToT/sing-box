@@ -82,12 +82,13 @@ func TestEndpointStartIpcSetFailureDoesNotLeakSecrets(t *testing.T) {
 		},
 		tunDevice:    tunDev,
 		returnDevice: &returnDeviceWrapper{Device: tunDev},
+		resolveCtx:   t.Context(),
 		pauseUpdated: make(chan struct{}),
 		done:         make(chan struct{}),
 	}
 	defer endpoint.Close()
 
-	err := endpoint.Start(false)
+	err := endpoint.StartDevice()
 	require.Error(t, err)
 	errText := err.Error()
 	require.NotContains(t, errText, privateHex)
